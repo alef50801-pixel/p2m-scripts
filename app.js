@@ -32,6 +32,18 @@
       cover: u.replace('100x100', '400x400'), thumb: u, duration: 30, dl: false, ok: !!x.previewUrl,
       src: x.previewUrl, link: x.trackViewUrl || '' };
   }
+  const JID = (window.JAMENDO_ID || '').trim();
+  function fromJamendo(x) {
+    return { id: 'j' + x.id, kind: 'full', title: x.name, artist: x.artist_name, cover: (x.image || '').replace('width=300', 'width=400'),
+      thumb: x.image || '', duration: Number(x.duration) || 0, dl: !!x.audiodownload_allowed && !!x.audiodownload, ok: !!x.audio,
+      src: x.audio, dlUrl: x.audiodownload || '', link: x.shareurl || '' };
+  }
+  async function jamendo(params) {
+    if (!JID) return [];
+    const r = await fetch('https://api.jamendo.com/v3.0/tracks/?format=json&imagesize=300&audiodlformat=mp32&client_id=' + JID + '&' + params);
+    if (!r.ok) throw new Error('jamendo ' + r.status);
+    return ((await r.json()).results || []).map(fromJamendo).filter((x) => x.ok);
+  }
   const srcOf = (tr) => tr.src || (AUDIUS + '/tracks/' + String(tr.id).replace(/^a/, '') + '/stream?app_name=' + APP);
 
   async function audius(path) {
@@ -84,10 +96,11 @@
       </div>`).join('') + '</div>';
   }
   const SHELVES = [
-    { key: 'az', title: 'Azərbaycan', get: () => itunes('azərbaycan', 'az', 20) },
-    { key: 'tr', title: 'Türkiyə pop', get: () => itunes('türkçe pop', 'tr', 20) },
-    { key: 'ru', title: 'Rus pop', get: () => itunes('русский поп', 'ru', 20) },
-    { key: 'winter', title: 'Qış əhval-ruhiyyəsi', get: () => itunes('winter chill', 'us', 20) }
+    { key: 'jtop', title: 'Jamendo: bu həftənin ən çox dinlənənləri', get: () => jamendo('limit=24&order=popularity_week') },
+    { key: 'jpop', title: 'Pop', get: () => jamendo('limit=20&order=popularity_month&tags=pop') },
+    { key: 'jchill', title: 'Sakit və qış əhvalı', get: () => jamendo('limit=20&order=popularity_month&tags=chillout+ambient') },
+    { key: 'aelec', title: 'Elektron', get: () => audius('/tracks/trending?time=week&genre=Electronic&limit=20') },
+    { key: 'ahip', title: 'Hip-hop', get: () => audius('/tracks/trending?time=week&genre=Hip-Hop/Rap&limit=20') }
   ];
   function shelfHtml(key, title, list) {
     if (!list || !list.length) return '';
@@ -100,22 +113,21 @@
     const jobs = [audius('/tracks/trending?time=week&limit=24').catch(() => []), ...SHELVES.map((s) => s.get().catch(() => []))];
     const res = await Promise.all(jobs);
     if (view !== 'home') return;
-    let html = shelfHtml('trend', 'Bu həftənin tam mahnıları', res[0]);
+    let html = shelfHtml('trend', 'Audius: bu həftənin trendləri', res[0]);
     SHELVES.forEach((s, i) => { html += shelfHtml(s.key, s.title, res[i + 1]); });
     m.innerHTML = html || '<p class="muted">Yüklənmədi. İnternetə baxıb səhifəni yeniləyin.</p>';
   }
   async function renderSearch(q) {
     const m = $('#main');
     m.innerHTML = '<p class="muted">Axtarılır…</p>';
-    const want = (k) => srcMode === 'all' || srcMode === k;
-    const [full, prev] = await Promise.all([
-      want('full') ? audius('/tracks/search?limit=25&query=' + encodeURIComponent(q)).catch(() => []) : [],
-      want('preview') ? itunes(q, 'az', 25).catch(() => []) : []
+    const [a, jm] = await Promise.all([
+      audius('/tracks/search?limit=25&query=' + encodeURIComponent(q)).catch(() => []),
+      jamendo('limit=25&search=' + encodeURIComponent(q)).catch(() => [])
     ]);
     if (view !== 'search') return;
-    const list = full.concat(prev);
+    const list = jm.concat(a);
     shown = list;
-    m.innerHTML = `<h2>“${esc(q)}”</h2>` + (list.length ? `<button class="pill" data-playall>▶ Hamısını oxut</button>` + trackRows(list) : '<p class="muted">Nəticə tapılmadı. Başqa yazılışla yoxlayın.</p>');
+    m.innerHTML = `<h2>“${esc(q)}”</h2>` + (list.length ? `<button class="pill" data-playall>▶ Hamısını oxut</button>` + trackRows(list) : '<p class="muted">Nəticə tapılmadı. Başqa yazılışla (ingiliscə ad, ifaçı adı) yoxlayın. Sayt yalnız pulsuz lisenziyalı tam mahnıları göstərir.</p>');
   }
   function renderLikes() {
     shown = likes;
@@ -214,7 +226,7 @@
     else if (g('data-playall') !== null) { if (shown.length) playQueue(shown, 0); }
     else if ((v = g('data-like')) !== null) toggleLike(shown[+v]);
     else if ((v = g('data-add')) !== null) openAddSheet(shown[+v]);
-    else if ((v = g('data-dl')) !== null) { const tr = shown[+v]; window.open(AUDIUS + '/tracks/' + tr.aid + '/download?app_name=' + APP + '&filename=' + encodeURIComponent(tr.title + '.mp3'), '_blank', 'noopener'); }
+    else if ((v = g('data-dl')) !== null) { const tr = shown[+v]; if (tr.dlUrl) { window.open(tr.dlUrl, '_blank', 'noopener'); return; } window.open(AUDIUS + '/tracks/' + tr.aid + '/download?app_name=' + APP + '&filename=' + encodeURIComponent(tr.title + '.mp3'), '_blank', 'noopener'); }
     else if (g('data-newpl') !== null) openNewPlaylist();
     else if ((v = g('data-openpl')) !== null) renderPlaylists(v);
     else if (g('data-back') !== null) renderPlaylists();
@@ -222,12 +234,6 @@
   });
   document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', (e) => { e.preventDefault(); view = b.dataset.view; render(); window.scrollTo({ top: 0 }); }));
   $('#searchForm').addEventListener('submit', (e) => { e.preventDefault(); const q = $('#q').value.trim(); if (!q) return; lastQuery = q; view = 'search'; render(); $('#main').scrollIntoView({ behavior: 'smooth' }); });
-  $('#srcChips').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-src]'); if (!b) return;
-    srcMode = b.dataset.src;
-    document.querySelectorAll('#srcChips button').forEach((x) => x.classList.toggle('on', x === b));
-    if (view === 'search') render();
-  });
   document.addEventListener('keydown', (e) => { if (e.code === 'Space' && !/INPUT|TEXTAREA/.test(document.activeElement.tagName) && queue[qi]) { e.preventDefault(); audio.paused ? audio.play() : audio.pause(); } });
 
   /* ---------- qar (yüngül, hərəkət azaldılıbsa söndürülür) ---------- */

@@ -31,19 +31,11 @@
     <input id="q" type="search" autocomplete="off" placeholder="Mahnı və ya ifaçı axtar…">
     <button type="submit" aria-label="Axtar">Axtar</button>
   </form>
-  <div class="chips" id="srcChips">
-    <button data-src="all" class="on">Hamısı</button>
-    <button data-src="full">Tam mahnılar</button>
-    <button data-src="preview">30 san. önizləmə</button>
-  </div>
 </section>
 
 <main id="main"><p class="muted">Yüklənir…</p></main>
 
-<footer class="legal">
-  <b>Tam mahnılar</b> Audius platformasından, müəlliflərin icazəsi ilə gəlir; ⬇ yalnız müəllif icazə verəndə görünür.
-  <b>Önizləmələr</b> Apple-ın açıq axtarışından gələn 30 saniyəlik parçalardır; tam versiya üçün "Apple Music-də aç" düyməsindən istifadə edin.
-</footer>
+<footer class="legal"><b>Tam mahnılar</b> Jamendo və Audius platformalarından, müəlliflərin icazəsi ilə gəlir. ⬇ yükləmə yalnız müəllifin icazə verdiyi mahnılarda görünür.</footer>
 
 <div id="player" class="player" hidden>
   <img id="pCover" alt="">
@@ -60,6 +52,7 @@
 
 <div id="sheet" class="sheet" hidden><div class="sheetBox" id="sheetBox"></div></div>
 <audio id="audio" preload="none"></audio>
+<script src="config.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
