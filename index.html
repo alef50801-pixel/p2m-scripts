@@ -3,44 +3,59 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Dalğa — musiqi pleyeri</title>
-<meta name="description" content="Pulsuz musiqi: axtar, dinlə, playlist yarat.">
+<title>Dalğa — qış musiqisi</title>
+<meta name="description" content="Dalğa: mahnı axtar, dinlə, playlist yarat. Qış 2026.">
+<meta name="theme-color" content="#08111f">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Manrope:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<canvas id="snow" aria-hidden="true"></canvas>
+
 <header class="top">
-  <a class="logo" href="#" data-view="home"><span class="wave"></span>Dalğa</a>
-  <form class="search" id="searchForm" role="search">
-    <input id="q" type="search" autocomplete="off" data-i18n-ph="search_ph" placeholder="Mahnı, ifaçı…">
-  </form>
-  <select id="lang" aria-label="Language">
-    <option value="az">AZ</option><option value="tr">TR</option><option value="ru">RU</option><option value="en">EN</option>
-  </select>
+  <a class="logo" href="#" data-view="home"><i class="wv"></i>Dalğa</a>
+  <nav class="tabs" id="tabs">
+    <button data-view="home" class="on">Əsas</button>
+    <button data-view="likes">Bəyəndiklərim</button>
+    <button data-view="playlists">Playlistlər</button>
+  </nav>
 </header>
 
-<nav class="tabs" id="tabs">
-  <button data-view="home" class="on" data-i18n="home">Əsas</button>
-  <button data-view="likes" data-i18n="likes">Bəyəndiklərim</button>
-  <button data-view="playlists" data-i18n="playlists">Playlistlər</button>
-</nav>
+<section class="hero">
+  <div class="aurora" aria-hidden="true"></div>
+  <p class="kicker">Qış 2026</p>
+  <h1>Soyuq havada isti mahnılar</h1>
+  <form class="search" id="searchForm" role="search">
+    <input id="q" type="search" autocomplete="off" placeholder="Mahnı və ya ifaçı axtar…">
+    <button type="submit" aria-label="Axtar">Axtar</button>
+  </form>
+  <div class="chips" id="srcChips">
+    <button data-src="all" class="on">Hamısı</button>
+    <button data-src="full">Tam mahnılar</button>
+    <button data-src="preview">30 san. önizləmə</button>
+  </div>
+</section>
 
-<main id="main"><p class="muted" data-i18n="loading">Yüklənir…</p></main>
+<main id="main"><p class="muted">Yüklənir…</p></main>
 
-<footer class="legal" data-i18n="legal">Musiqi Audius platformasından, müəlliflərin icazəsi ilə verilir. Yükləmə yalnız müəllifin icazə verdiyi mahnılarda var.</footer>
+<footer class="legal">
+  <b>Tam mahnılar</b> Audius platformasından, müəlliflərin icazəsi ilə gəlir; ⬇ yalnız müəllif icazə verəndə görünür.
+  <b>Önizləmələr</b> Apple-ın açıq axtarışından gələn 30 saniyəlik parçalardır; tam versiya üçün "Apple Music-də aç" düyməsindən istifadə edin.
+</footer>
 
 <div id="player" class="player" hidden>
   <img id="pCover" alt="">
-  <div class="pinfo"><b id="pTitle"></b><span id="pArtist"></span></div>
+  <div class="pinfo"><b id="pTitle"></b><span id="pArtist"></span><em id="pTag"></em></div>
   <div class="pctl">
-    <button id="pPrev" aria-label="prev">⏮</button>
-    <button id="pPlay" class="big" aria-label="play">▶</button>
-    <button id="pNext" aria-label="next">⏭</button>
+    <button id="pPrev" aria-label="Əvvəlki">⏮</button>
+    <button id="pPlay" class="big" aria-label="Oxut">▶</button>
+    <button id="pNext" aria-label="Növbəti">⏭</button>
   </div>
-  <div class="pbar"><span id="pCur">0:00</span><input id="pSeek" type="range" min="0" max="1000" value="0"><span id="pDur">0:00</span></div>
-  <button id="pLike" aria-label="like">♡</button>
-  <button id="pAdd" aria-label="add">＋</button>
+  <div class="pbar"><span id="pCur">0:00</span><input id="pSeek" type="range" min="0" max="1000" value="0" aria-label="Zaman"><span id="pDur">0:00</span></div>
+  <button id="pLike" aria-label="Bəyən">♡</button>
+  <button id="pAdd" aria-label="Playlistə əlavə et">＋</button>
 </div>
 
 <div id="sheet" class="sheet" hidden><div class="sheetBox" id="sheetBox"></div></div>
