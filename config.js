@@ -1,2 +1,2 @@
 window.JAMENDO_ID='';
-window.YT_KEY='';
+window.YT_KEY='AIzaSyD8uyHU1GbJotCXqVpDz3iPW1ABD2WMCB4';
