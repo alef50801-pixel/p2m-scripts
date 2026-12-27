@@ -44,6 +44,28 @@
     if (!r.ok) throw new Error('jamendo ' + r.status);
     return ((await r.json()).results || []).map(fromJamendo).filter((x) => x.ok);
   }
+  const YTKEY = (window.YT_KEY || '').trim();
+  const YTRE = /(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/)|music\.youtube\.com\/watch\?(?:.*&)?v=)([\w-]{11})/;
+  function fromYT(it) {
+    const sn = it.snippet || {}; const th = sn.thumbnails || {};
+    const vid = (it.id && it.id.videoId) || it.id;
+    const img = (th.medium || th.default || {}).url || ('https://i.ytimg.com/vi/' + vid + '/mqdefault.jpg');
+    return { id: 'y' + vid, vid: vid, kind: 'yt', title: sn.title || 'YouTube', artist: sn.channelTitle || '', cover: img, thumb: img, duration: 0, dl: false, ok: true, link: 'https://www.youtube.com/watch?v=' + vid };
+  }
+  async function ytSearch(q) {
+    if (!YTKEY) return [];
+    const r = await fetch('https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoCategoryId=10&videoEmbeddable=true&maxResults=20&q=' + encodeURIComponent(q) + '&key=' + encodeURIComponent(YTKEY));
+    if (!r.ok) throw new Error('yt ' + r.status);
+    return ((await r.json()).items || []).map(fromYT);
+  }
+  async function ytFromLink(vid) {
+    let title = 'YouTube', author = '';
+    try {
+      const r = await fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + vid));
+      if (r.ok) { const j = await r.json(); title = j.title; author = j.author_name; }
+    } catch (e) { /* ignore */ }
+    return fromYT({ id: { videoId: vid }, snippet: { title: title, channelTitle: author } });
+  }
   const srcOf = (tr) => tr.src || (AUDIUS + '/tracks/' + String(tr.id).replace(/^a/, '') + '/stream?app_name=' + APP);
 
   async function audius(path) {
@@ -80,7 +102,7 @@
   }
 
   /* ---------- görünüşlər ---------- */
-  const tag = (tr) => tr.kind === 'preview' ? '<i class="tag pv">30 san.</i>' : '<i class="tag">tam</i>';
+  const tag = (tr) => tr.kind === 'yt' ? '<i class="tag yt">YouTube</i>' : tr.kind === 'preview' ? '<i class="tag pv">30 san.</i>' : '<i class="tag">tam</i>';
   function trackRows(list) {
     return '<div class="list">' + list.map((tr, i) => `
       <div class="row${queue[qi] && queue[qi].id === tr.id ? ' now' : ''}">
@@ -91,7 +113,7 @@
           <button data-like="${i}" title="Bəyən">${isLiked(tr.id) ? '♥' : '♡'}</button>
           <button data-add="${i}" title="Playlistə əlavə et">＋</button>
           ${tr.dl ? `<button data-dl="${i}" title="Yüklə">⬇</button>` : ''}
-          ${tr.kind === 'preview' && tr.link ? `<a href="${esc(tr.link)}" target="_blank" rel="noopener" title="Apple Music-də aç">↗</a>` : ''}
+          ${tr.kind === 'yt' && tr.link ? `<a href="${esc(tr.link)}" target="_blank" rel="noopener" title="YouTube-da aç">↗</a>` : ''}
         </span>
       </div>`).join('') + '</div>';
   }
@@ -120,12 +142,15 @@
   async function renderSearch(q) {
     const m = $('#main');
     m.innerHTML = '<p class="muted">Axtarılır…</p>';
-    const [a, jm] = await Promise.all([
+    const link = q.match(YTRE) || (/^[\w-]{11}$/.test(q) ? [0, q] : null);
+    const ytTask = link ? ytFromLink(link[1]).then((x) => [x]) : ytSearch(q).catch(() => []);
+    const [a, jm, yt] = await Promise.all([
       audius('/tracks/search?limit=25&query=' + encodeURIComponent(q)).catch(() => []),
-      jamendo('limit=25&search=' + encodeURIComponent(q)).catch(() => [])
+      jamendo('limit=25&search=' + encodeURIComponent(q)).catch(() => []),
+      ytTask
     ]);
     if (view !== 'search') return;
-    const list = jm.concat(a);
+    const list = yt.concat(jm, a);
     shown = list;
     m.innerHTML = `<h2>“${esc(q)}”</h2>` + (list.length ? `<button class="pill" data-playall>▶ Hamısını oxut</button>` + trackRows(list) : '<p class="muted">Nəticə tapılmadı. Başqa yazılışla (ingiliscə ad, ifaçı adı) yoxlayın. Sayt yalnız pulsuz lisenziyalı tam mahnıları göstərir.</p>');
   }
@@ -157,13 +182,53 @@
   /* ---------- pleyer ---------- */
   const audio = $('#audio');
   function playQueue(list, i) { queue = list.slice(); qi = i; load(); }
+  /* --- YouTube rəsmi pleyeri (IFrame API) --- */
+  let ytp = null, ytReady = false, ytPending = null, ytTimer = null;
+  function ytLoadApi() {
+    if (window.YT && window.YT.Player) return Promise.resolve();
+    return new Promise((resolve) => {
+      window.onYouTubeIframeAPIReady = resolve;
+      const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(s);
+    });
+  }
+  async function ytPlay(vid) {
+    $('#ytBox').hidden = false;
+    await ytLoadApi();
+    if (!ytp) {
+      ytp = new YT.Player('ytFrame', { width: '100%', height: '100%', videoId: vid, playerVars: { autoplay: 1, playsinline: 1, rel: 0 },
+        events: {
+          onReady: () => { ytReady = true; ytp.playVideo(); },
+          onStateChange: (e) => { if (e.data === 0) next(); syncPlayer(); },
+          onError: () => { if (queue.length > 1) next(); }
+        } });
+      ytTimer = setInterval(ytTick, 500);
+    } else if (ytReady) ytp.loadVideoById(vid);
+  }
+  function ytTick() {
+    const tr = queue[qi];
+    if (!tr || tr.kind !== 'yt' || !ytReady || !ytp.getDuration) return;
+    const d = ytp.getDuration(), c = ytp.getCurrentTime();
+    if (d) { $('#pCur').textContent = fmt(c); $('#pDur').textContent = fmt(d); $('#pSeek').value = Math.floor(c / d * 1000); }
+  }
+  const isYT = () => queue[qi] && queue[qi].kind === 'yt';
+  const isPaused = () => isYT() ? !(ytReady && ytp.getPlayerState && ytp.getPlayerState() === 1) : audio.paused;
+  function togglePlay() {
+    if (isYT()) { if (!ytReady) return; isPaused() ? ytp.playVideo() : ytp.pauseVideo(); }
+    else { audio.paused ? audio.play() : audio.pause(); }
+  }
+
   function load() {
     const tr = queue[qi]; if (!tr) return;
-    audio.src = srcOf(tr);
-    audio.play().catch(() => {});
+    if (tr.kind === 'yt') { audio.pause(); ytPlay(tr.vid); }
+    else {
+      if (ytReady) ytp.pauseVideo();
+      $('#ytBox').hidden = true;
+      audio.src = srcOf(tr);
+      audio.play().catch(() => {});
+    }
     $('#player').hidden = false;
     $('#pCover').src = tr.cover; $('#pTitle').textContent = tr.title; $('#pArtist').textContent = tr.artist;
-    $('#pTag').textContent = tr.kind === 'preview' ? '30 saniyəlik önizləmə' : '';
+    $('#pTag').textContent = tr.kind === 'yt' ? 'YouTube pleyeri' : '';
     document.title = tr.title + ' — Dalğa';
     syncPlayer();
     if ('mediaSession' in navigator) {
@@ -177,10 +242,10 @@
     const tr = queue[qi]; if (!tr) return;
     $('#pLike').textContent = isLiked(tr.id) ? '♥' : '♡';
     $('#pLike').classList.toggle('on', isLiked(tr.id));
-    $('#pPlay').textContent = audio.paused ? '▶' : '⏸';
+    $('#pPlay').textContent = isPaused() ? '▶' : '⏸';
   }
   function next() { if (qi < queue.length - 1) { qi++; load(); } }
-  function prev() { if (audio.currentTime > 4 || qi === 0) audio.currentTime = 0; else { qi--; load(); } }
+  function prev() { if (qi === 0 || (!isYT() && audio.currentTime > 4)) { if (isYT()) { if (ytReady) ytp.seekTo(0, true); } else audio.currentTime = 0; } else { qi--; load(); } }
   audio.addEventListener('play', syncPlayer); audio.addEventListener('pause', syncPlayer);
   audio.addEventListener('ended', next);
   audio.addEventListener('error', () => { if (queue.length > 1) next(); });
@@ -189,8 +254,11 @@
     $('#pCur').textContent = fmt(audio.currentTime); $('#pDur').textContent = fmt(audio.duration);
     $('#pSeek').value = Math.floor(audio.currentTime / audio.duration * 1000);
   });
-  $('#pSeek').addEventListener('input', (e) => { if (audio.duration) audio.currentTime = audio.duration * e.target.value / 1000; });
-  $('#pPlay').onclick = () => { audio.paused ? audio.play() : audio.pause(); };
+  $('#pSeek').addEventListener('input', (e) => {
+    if (isYT()) { if (ytReady) ytp.seekTo(ytp.getDuration() * e.target.value / 1000, true); return; }
+    if (audio.duration) audio.currentTime = audio.duration * e.target.value / 1000;
+  });
+  $('#pPlay').onclick = togglePlay;
   $('#pNext').onclick = next; $('#pPrev').onclick = prev;
   $('#pLike').onclick = () => { if (queue[qi]) toggleLike(queue[qi]); };
   $('#pAdd').onclick = () => { if (queue[qi]) openAddSheet(queue[qi]); };
@@ -234,7 +302,7 @@
   });
   document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', (e) => { e.preventDefault(); view = b.dataset.view; render(); window.scrollTo({ top: 0 }); }));
   $('#searchForm').addEventListener('submit', (e) => { e.preventDefault(); const q = $('#q').value.trim(); if (!q) return; lastQuery = q; view = 'search'; render(); $('#main').scrollIntoView({ behavior: 'smooth' }); });
-  document.addEventListener('keydown', (e) => { if (e.code === 'Space' && !/INPUT|TEXTAREA/.test(document.activeElement.tagName) && queue[qi]) { e.preventDefault(); audio.paused ? audio.play() : audio.pause(); } });
+  document.addEventListener('keydown', (e) => { if (e.code === 'Space' && !/INPUT|TEXTAREA/.test(document.activeElement.tagName) && queue[qi]) { e.preventDefault(); togglePlay(); } });
 
   /* ---------- qar (yüngül, hərəkət azaldılıbsa söndürülür) ---------- */
   (function snow() {
