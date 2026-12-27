@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dalğa — musiqi pleyeri</title>
+<meta name="description" content="Pulsuz musiqi: axtar, dinlə, playlist yarat.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="#" data-view="home"><span class="wave"></span>Dalğa</a>
+  <form class="search" id="searchForm" role="search">
+    <input id="q" type="search" autocomplete="off" data-i18n-ph="search_ph" placeholder="Mahnı, ifaçı…">
+  </form>
+  <select id="lang" aria-label="Language">
+    <option value="az">AZ</option><option value="tr">TR</option><option value="ru">RU</option><option value="en">EN</option>
+  </select>
+</header>
+
+<nav class="tabs" id="tabs">
+  <button data-view="home" class="on" data-i18n="home">Əsas</button>
+  <button data-view="likes" data-i18n="likes">Bəyəndiklərim</button>
+  <button data-view="playlists" data-i18n="playlists">Playlistlər</button>
+</nav>
+
+<main id="main"><p class="muted" data-i18n="loading">Yüklənir…</p></main>
+
+<footer class="legal" data-i18n="legal">Musiqi Audius platformasından, müəlliflərin icazəsi ilə verilir. Yükləmə yalnız müəllifin icazə verdiyi mahnılarda var.</footer>
+
+<div id="player" class="player" hidden>
+  <img id="pCover" alt="">
+  <div class="pinfo"><b id="pTitle"></b><span id="pArtist"></span></div>
+  <div class="pctl">
+    <button id="pPrev" aria-label="prev">⏮</button>
+    <button id="pPlay" class="big" aria-label="play">▶</button>
+    <button id="pNext" aria-label="next">⏭</button>
+  </div>
+  <div class="pbar"><span id="pCur">0:00</span><input id="pSeek" type="range" min="0" max="1000" value="0"><span id="pDur">0:00</span></div>
+  <button id="pLike" aria-label="like">♡</button>
+  <button id="pAdd" aria-label="add">＋</button>
+</div>
+
+<div id="sheet" class="sheet" hidden><div class="sheetBox" id="sheetBox"></div></div>
+<audio id="audio" preload="none"></audio>
+<script src="app.js"></script>
+</body>
+</html>
