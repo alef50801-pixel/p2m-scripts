@@ -44,6 +44,7 @@
     if (!r.ok) throw new Error('jamendo ' + r.status);
     return ((await r.json()).results || []).map(fromJamendo).filter((x) => x.ok);
   }
+  let ytQuota = false;
   const YTKEY = (window.YT_KEY || '').trim();
   const YTRE = /(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/)|music\.youtube\.com\/watch\?(?:.*&)?v=)([\w-]{11})/;
   function fromYT(it) {
@@ -54,9 +55,14 @@
   }
   async function ytSearch(q) {
     if (!YTKEY) return [];
+    const ck = 'yts:' + q.toLowerCase();
+    const hit = store.get(ck, null);
+    if (hit && Date.now() - hit.t < 86400000) return hit.v;
     const r = await fetch('https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoCategoryId=10&videoEmbeddable=true&maxResults=20&q=' + encodeURIComponent(q) + '&key=' + encodeURIComponent(YTKEY));
-    if (!r.ok) throw new Error('yt ' + r.status);
-    return ((await r.json()).items || []).map(fromYT);
+    if (!r.ok) { if (r.status === 403) ytQuota = true; throw new Error('yt ' + r.status); }
+    const v = ((await r.json()).items || []).map(fromYT);
+    store.set(ck, { t: Date.now(), v: v });
+    return v;
   }
   async function ytFromLink(vid) {
     let title = 'YouTube', author = '';
@@ -152,7 +158,7 @@
     if (view !== 'search') return;
     const list = yt.concat(jm, a);
     shown = list;
-    m.innerHTML = `<h2>“${esc(q)}”</h2>` + (list.length ? `<button class="pill" data-playall>▶ Hamısını oxut</button>` + trackRows(list) : '<p class="muted">Nəticə tapılmadı. Başqa yazılışla (ingiliscə ad, ifaçı adı) yoxlayın. Sayt yalnız pulsuz lisenziyalı tam mahnıları göstərir.</p>');
+    m.innerHTML = `<h2>“${esc(q)}”</h2>` + (list.length ? `<button class="pill" data-playall>▶ Hamısını oxut</button>` + trackRows(list) : '<p class="muted">' + (ytQuota ? 'YouTube axtarışının bugünkü limiti bitib (Bakı vaxtı ilə təxminən 11:00-da yenilənir). Linki yapışdıra bilərsiniz.' : 'Nəticə tapılmadı. Başqa yazılışla yoxlayın.') + '</p>');
   }
   function renderLikes() {
     shown = likes;
